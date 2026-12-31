@@ -93,6 +93,51 @@ void main() {
       );
     });
 
+    test('every adapterState listener starts with the current state', () async {
+      MockStreamHandlerEventSink? sink;
+      messenger.setMockStreamHandler(
+        _adapterState,
+        MockStreamHandler.inline(onListen: (args, s) {
+          sink = s;
+          s.success(12);
+        }),
+      );
+      final first = <BluetoothAdapterState>[];
+      final second = <BluetoothAdapterState>[];
+      final sub1 = spp.adapterState.listen(first.add);
+      await pumpEventQueue();
+      final sub2 = spp.adapterState.listen(second.add);
+      await pumpEventQueue();
+      expect(first, [BluetoothAdapterState.on]);
+      expect(second, [BluetoothAdapterState.on]);
+
+      sink!.success(13);
+      await pumpEventQueue();
+      expect(first.last, BluetoothAdapterState.turningOff);
+      expect(
+          second, [BluetoothAdapterState.on, BluetoothAdapterState.turningOff]);
+      await sub1.cancel();
+      await sub2.cancel();
+    });
+
+    test('adapterState does not replay a stale state after all listeners left',
+        () async {
+      var state = 12;
+      var listens = 0;
+      messenger.setMockStreamHandler(
+        _adapterState,
+        MockStreamHandler.inline(onListen: (args, s) {
+          listens++;
+          s.success(state);
+        }),
+      );
+      expect(await spp.adapterState.first, BluetoothAdapterState.on);
+      await pumpEventQueue();
+      state = 10;
+      expect(await spp.adapterState.first, BluetoothAdapterState.off);
+      expect(listens, 2);
+    });
+
     test('requestEnable returns the activity result', () async {
       onCall = (call) async => call.method == 'requestEnable' ? false : null;
       expect(await spp.requestEnable(), isFalse);

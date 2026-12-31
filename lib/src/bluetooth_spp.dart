@@ -35,11 +35,37 @@ class BluetoothSpp {
   StreamSubscription<Object?>? _discoverySub;
   StreamController<DiscoveryResult>? _discoveryController;
 
-  /// Adapter state changes. The first event is the current state.
-  late final Stream<BluetoothAdapterState> adapterState = adapterStateChannel
-      .receiveBroadcastStream()
-      .map((event) => BluetoothAdapterState.fromNative(event! as int))
-      .transform(_errorMapper());
+  late final Stream<BluetoothAdapterState> _nativeAdapterState =
+      adapterStateChannel
+          .receiveBroadcastStream()
+          .map((event) => BluetoothAdapterState.fromNative(event! as int))
+          .transform(_errorMapper());
+  BluetoothAdapterState? _lastAdapterState;
+  int _adapterStateListeners = 0;
+
+  /// Adapter state changes. The first event is the current state, for every
+  /// listener.
+  late final Stream<BluetoothAdapterState> adapterState =
+      Stream.multi((controller) {
+    // The native side reports the current state only when the first listener
+    // arrives, so later ones get the last known state from here.
+    final last = _lastAdapterState;
+    if (last != null) controller.add(last);
+    _adapterStateListeners++;
+    final sub = _nativeAdapterState.listen(
+      (state) {
+        _lastAdapterState = state;
+        controller.add(state);
+      },
+      onError: controller.addError,
+      onDone: controller.close,
+    );
+    controller.onCancel = () {
+      // Nobody is left to see changes, so the last state can go stale.
+      if (--_adapterStateListeners == 0) _lastAdapterState = null;
+      return sub.cancel();
+    };
+  }, isBroadcast: true);
 
   /// The adapter state right now.
   Future<BluetoothAdapterState> currentAdapterState() async =>
