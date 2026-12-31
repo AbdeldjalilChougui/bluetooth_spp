@@ -97,7 +97,8 @@ final class SppIoException extends BluetoothSppException {
   const SppIoException([String? message]) : super('io_error', message);
 }
 
-/// The call needs a foreground activity and none is attached.
+/// The call needs a foreground activity and none is attached, or the device
+/// has no system dialog to turn Bluetooth on.
 final class BluetoothActivityUnavailableException
     extends BluetoothSppException {
   /// Creates the exception.

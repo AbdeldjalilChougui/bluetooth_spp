@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -225,6 +226,10 @@ class BluetoothSppPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, Plug
         } catch (e: SecurityException) {
             pendingEnable = null
             throw e
+        } catch (_: ActivityNotFoundException) {
+            // Some TVs, car units and stripped-down ROMs have no such dialog.
+            pendingEnable = null
+            result.error(ErrorCodes.ACTIVITY_UNAVAILABLE, "This device has no dialog to turn Bluetooth on", null)
         }
     }
 
