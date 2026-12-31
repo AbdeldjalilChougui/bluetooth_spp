@@ -25,8 +25,10 @@ internal class WriteQueueTest {
         val bytes = java.io.ByteArrayOutputStream()
         var failWith: IOException? = null
         var gate: CountDownLatch? = null
+        val entered = CountDownLatch(1)
 
         override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            entered.countDown()
             gate?.await(5, TimeUnit.SECONDS)
             failWith?.let { throw it }
             log.add("write:$length")
@@ -88,6 +90,24 @@ internal class WriteQueueTest {
         val queue = WriteQueue(sink, 4, executor)
         assertNull(awaitResult(queue, ByteArray(0)))
         assertEquals(listOf("flush"), sink.log.toList())
+    }
+
+    @Test
+    fun writeInterruptedByCloseIsReportedAsClosed() {
+        val sink = RecordingSink()
+        val gate = CountDownLatch(1)
+        sink.gate = gate
+        // What a socket write throws when close() is called under it.
+        sink.failWith = IOException("Socket closed")
+        val queue = WriteQueue(sink, 4, executor)
+        val done = CountDownLatch(1)
+        var error: Throwable? = null
+        queue.enqueue(byteArrayOf(1)) { error = it; done.countDown() }
+        assertTrue(sink.entered.await(5, TimeUnit.SECONDS))
+        queue.close()
+        gate.countDown()
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertIs<ClosedQueueException>(error)
     }
 
     @Test

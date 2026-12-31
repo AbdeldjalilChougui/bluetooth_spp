@@ -16,7 +16,7 @@ internal class OutputStreamSink(private val out: OutputStream) : ChunkSink {
     override fun flush() = out.flush()
 }
 
-/** Thrown to callbacks of writes that were queued when the connection closed. */
+/** Passed to the callbacks of writes that did not finish before the connection closed. */
 internal class ClosedQueueException : IOException("Connection closed")
 
 /**
@@ -56,10 +56,15 @@ internal class WriteQueue(
         } catch (t: Throwable) {
             t
         }
-        callback(error)
+        // Closing the socket makes a write that is in the sink fail with an
+        // IOException. That is our own close, not an I/O problem.
+        callback(if (error != null && closed) ClosedQueueException().apply { initCause(error) } else error)
     }
 
-    /** Rejects queued and future writes. A write already in the sink may still complete. */
+    /**
+     * Rejects queued and future writes. A write already in the sink may still
+     * complete; if it fails instead, it is reported as closed too.
+     */
     fun close() {
         closed = true
     }
