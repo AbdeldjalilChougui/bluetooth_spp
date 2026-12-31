@@ -14,6 +14,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -335,11 +336,11 @@ class BluetoothSppPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, Plug
             adapter.cancelDiscovery() // A running inquiry slows down and breaks RFCOMM connects.
         } catch (_: SecurityException) {
         }
-        val deadline = System.currentTimeMillis() + timeoutMs
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs // Not affected by clock changes.
         var lastError: Throwable = IOException("No connect attempt was made")
         var timedOut = false
         for (attempt in plan) {
-            val remaining = ConnectPlan.remainingMillis(deadline, System.currentTimeMillis())
+            val remaining = ConnectPlan.remainingMillis(deadline, SystemClock.elapsedRealtime())
             if (remaining == 0L) {
                 timedOut = true
                 break
