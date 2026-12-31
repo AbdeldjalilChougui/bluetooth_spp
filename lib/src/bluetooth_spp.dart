@@ -74,9 +74,12 @@ class BluetoothSpp {
   Stream<DiscoveryResult> startDiscovery() {
     _stopDiscoveryStream();
     late final StreamController<DiscoveryResult> controller;
+    StreamSubscription<Object?>? sub;
     controller = StreamController<DiscoveryResult>(
       onListen: () {
-        _discoverySub = discoveryChannel.receiveBroadcastStream().listen(
+        // A newer discovery already ended this stream.
+        if (!identical(_discoveryController, controller)) return;
+        sub = _discoverySub = discoveryChannel.receiveBroadcastStream().listen(
               (e) => controller
                   .add(DiscoveryResult.fromMap(e! as Map<Object?, Object?>)),
               onError: (Object e, StackTrace st) =>
@@ -85,7 +88,6 @@ class BluetoothSpp {
             );
       },
       onCancel: () {
-        final sub = _discoverySub;
         if (identical(_discoveryController, controller)) {
           _discoverySub = null;
           _discoveryController = null;

@@ -195,6 +195,69 @@ void main() {
       expect(cancelled, isTrue);
     });
 
+    group('a second startDiscovery', () {
+      late List<MockStreamHandlerEventSink> sinks;
+      late List<String> log;
+
+      setUp(() {
+        sinks = [];
+        log = [];
+        messenger.setMockStreamHandler(
+          _discovery,
+          MockStreamHandler.inline(
+            onListen: (args, s) {
+              log.add('listen');
+              sinks.add(s);
+            },
+            onCancel: (args) => log.add('cancel'),
+          ),
+        );
+      });
+
+      test('ends the first stream and keeps running', () async {
+        var firstDone = false;
+        spp.startDiscovery().listen((_) {}, onDone: () => firstDone = true);
+        await pumpEventQueue();
+
+        final found = <DiscoveryResult>[];
+        spp.startDiscovery().listen(found.add);
+        await pumpEventQueue();
+        expect(firstDone, isTrue);
+        expect(log, ['listen', 'cancel', 'listen']);
+
+        sinks.last.success({..._device(_address), 'rssi': -40});
+        await pumpEventQueue();
+        expect(found, hasLength(1));
+      });
+
+      test('is not stopped by cancelling the first subscription', () async {
+        final first = spp.startDiscovery().listen((_) {});
+        await pumpEventQueue();
+        final found = <DiscoveryResult>[];
+        spp.startDiscovery().listen(found.add);
+        await first.cancel();
+        await pumpEventQueue();
+        expect(log, ['listen', 'cancel', 'listen']);
+
+        sinks.last.success({..._device(_address), 'rssi': -40});
+        await pumpEventQueue();
+        expect(found, hasLength(1));
+      });
+
+      test('makes an earlier stream that nobody listened to empty', () async {
+        final unused = spp.startDiscovery();
+        final found = <DiscoveryResult>[];
+        spp.startDiscovery().listen(found.add);
+        await pumpEventQueue();
+        expect(await unused.toList(), isEmpty);
+        expect(log, ['listen']);
+
+        sinks.last.success({..._device(_address), 'rssi': -40});
+        await pumpEventQueue();
+        expect(found, hasLength(1));
+      });
+    });
+
     test('cancelDiscovery calls native', () async {
       await spp.cancelDiscovery();
       expect(calls.single.method, 'cancelDiscovery');
